@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <title>BTC Probability Tech Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{--bg:#0b0d10;--card:#12161c;--muted:#8a93a1;--text:#e7edf3;--accent:#3db37d;--danger:#ff6b6b}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,Roboto,Ubuntu,Arial}
+    .wrap{max-width:1100px;margin:28px auto;padding:0 16px}
+    h1{font-size:20px;margin:0 0 16px}
+    .grid{display:grid;gap:14px}
+    @media(min-width:900px){.grid{grid-template-columns:360px 1fr}}
+    .card{background:var(--card);border-radius:14px;padding:14px;border:1px solid #1b2230}
+    .row{display:flex;gap:10px;align-items:center;margin:8px 0}
+    .row > label{min-width:140px;color:var(--muted)}
+    input, select{background:#0e131a;border:1px solid #1d2a3a;color:var(--text);padding:8px 10px;border-radius:10px;outline:none;width:100%}
+    input[type="checkbox"]{width:auto}
+    .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+    .btn{cursor:pointer;background:#0f1b28;border:1px solid #203141;color:#dbe7f3;padding:8px 12px;border-radius:10px}
+    .btn:hover{border-color:#2d4660}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#0f1520;border:1px solid #23324a;color:#cbd6e2}
+    .stat{display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px;border-radius:10px;background:#0e141d;border:1px solid #1b2534}
+    .bar{height:8px;border-radius:999px;background:#0b1119;overflow:hidden}
+    .bar > span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#66d39a)}
+    .bar.mid > span{background:linear-gradient(90deg,#6ea7ff,#94c2ff)}
+    .muted{color:var(--muted)}
+    .warn{color:var(--danger)}
+    .note{font-size:12px;color:#a8b3c2}
+    .kpi{font-weight:700}
+    .hl{color:#9ad6ff}
+    .ok{color:var(--accent)}
+    .footer{opacity:.75;margin-top:10px}
+    .section-title{margin:10px 0 0;color:#b9c6d6;font-weight:600}
+    .hidden{display:none}
+    code.inline{background:#0f1520;border:1px solid #23324a;padding:1px 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>BTC Probability Tech Dashboard</h1>
+
+    <div class="grid">
+      <!-- Controls -->
+      <div class="card">
+        <div class="row">
+          <label>Symbol</label>
+          <div class="two">
+            <input id="symbol" value="BTCUSDT" />
+            <select id="apiInterval">
+              <option value="1w">1w</option>
+              <option value="1d">1d</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>Horizon N</label>
+          <div class="two">
+            <input id="N" type="number" min="1" step="1" value="4" />
+            <div class="pill" id="Nlabel">N (tuần)</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>Levels mode</label>
+          <select id="levelsMode">
+            <option value="manual">Manual</option>
+            <option value="hlN">Auto: High/Low gần N</option>
+          </select>
+        </div>
+
+        <div id="manualLevels">
+          <div class="row">
+            <label>Upper</label>
+            <input id="upper" type="number" min="1" step="1" placeholder="vd. 75000" />
+          </div>
+          <div class="row">
+            <label>Lower</label>
+            <input id="lower" type="number" min="1" step="1" placeholder="vd. 60000" />
+          </div>
+        </div>
+
+        <div id="autoLevels" class="hidden">
+          <div class="row">
+            <label>N (bars) lấy High/Low</label>
+            <input id="hlN" type="number" min="2" step="1" value="20" />
+          </div>
+        </div>
+
+        <div class="section-title">Middle level</div>
+        <div class="row">
+          <label>Middle mode</label>
+          <select id="middleMode">
+            <option value="midpoint">Auto: midpoint (U,L)</option>
+            <option value="manual">Manual</option>
+            <option value="sma">Auto: SMA(N) Close</option>
+          </select>
+        </div>
+
+        <div id="midManual" class="row hidden">
+          <label>Middle</label>
+          <input id="middle" type="number" min="1" step="1" placeholder="vd. 68000" />
+        </div>
+
+        <div id="midSMA" class="hidden">
+          <div class="row">
+            <label>SMA window (bars)</label>
+            <input id="smaN" type="number" min="2" step="1" value="20" />
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid #1b2432;margin:12px 0">
+
+        <div class="row">
+          <label>σ (vol, annualized)</label>
+          <div class="three">
+            <input id="sigma" type="number" step="0.01" value="0.75" />
+            <label class="pill"><input id="autoSigma" type="checkbox" checked> auto</label>
+            <select id="volEstimator">
+              <option value="c2c">Close-to-Close</option>
+              <option value="gk">Garman–Klass</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>μ (drift, annualized)</label>
+          <div class="three">
+            <select id="mu">
+              <option value="-0.2">−0.20</option>
+              <option value="0" selected>0.00</option>
+              <option value="0.2">+0.20</option>
+            </select>
+            <label class="pill"><input id="autoMu" type="checkbox"> auto</label>
+            <div class="note">snap về option gần nhất</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>Live cập nhật</label>
+          <div class="two">
+            <label class="pill"><input id="live" type="checkbox" checked> bật</label>
+            <button id="refresh" class="btn">Lấy dữ liệu ngay</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>Trạng thái</label>
+          <div id="status" class="note">Chưa tải dữ liệu.</div>
+        </div>
+      </div>
+
+      <!-- Output -->
+      <div class="card">
+        <div class="row">
+          <div class="pill">S0: <span id="S0" class="kpi hl">—</span></div>
+          <div class="pill">Upper: <span id="Ushow" class="kpi">—</span></div>
+          <div class="pill">Middle: <span id="Mshow" class="kpi">—</span></div>
+          <div class="pill">Lower: <span id="Lshow" class="kpi">—</span></div>
+          <div class="pill">σ est: <span id="sigmaEst" class="kpi">—</span></div>
+          <div class="pill">μ est: <span id="muEst" class="kpi">—</span></div>
+        </div>
+
+        <div class="stat">
+          <div>
+            <div class="muted">P(hit Upper trong T)</div>
+            <div id="pU" class="kpi ok">—</div>
+            <div class="bar"><span id="barU" style="width:0%"></span></div>
+          </div>
+          <div class="pill">T = <span id="Thuman">—</span></div>
+        </div>
+
+        <div class="stat" style="margin-top:8px">
+          <div>
+            <div class="muted">P(hit Middle trong T)</div>
+            <div id="pM" class="kpi">—</div>
+            <div class="bar mid"><span id="barM" style="width:0%"></span></div>
+          </div>
+          <div class="pill">Interval: <span id="intShow">—</span></div>
+        </div>
+
+        <div class="stat" style="margin-top:8px">
+          <div>
+            <div class="muted">P(hit Lower trong T)</div>
+            <div id="pL" class="kpi warn">—</div>
+            <div class="bar"><span id="barL" style="width:0%"></span></div>
+          </div>
+          <div class="pill">GBM log-price</div>
+        </div>
+
+        <div class="stat" style="margin-top:8px">
+          <div>
+            <div class="muted">P(Upper trước Lower, vô hạn hạn)</div>
+            <div id="pUfirst" class="kpi">—</div>
+            <div class="note">μ=0 ⇒ b/(a+b). μ≠0 dùng scale function với kẹp exponent.</div>
+          </div>
+          <div class="pill">Phân tích lý thuyết</div>
+        </div>
+
+        <div class="footer note">
+          Φ xấp xỉ qua erf; exponent kẹp [−60,60]. Middle: midpoint hoặc SMA/Manual.
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // ---------- Grabby ----------
+  const $ = id => document.getElementById(id);
+  const symbolEl = $('symbol'), apiIntervalEl = $('apiInterval'), NEl = $('N'), NlabelEl = $('Nlabel');
+  const levelsModeEl = $('levelsMode'), manualLevelsBox = $('manualLevels'), autoLevelsBox = $('autoLevels');
+  const upperEl = $('upper'), lowerEl = $('lower'), hlNEl = $('hlN');
+
+  const middleModeEl = $('middleMode'), midManualBox = $('midManual'), midSMABox = $('midSMA');
+  const middleEl = $('middle'), smaNEl = $('smaN');
+
+  const sigmaEl = $('sigma'), autoSigmaEl = $('autoSigma'), volEstimatorEl = $('volEstimator');
+  const muEl = $('mu'), autoMuEl = $('autoMu');
+  const liveEl = $('live'), refreshBtn = $('refresh'), statusEl = $('status');
+
+  const S0El = $('S0'), UshowEl = $('Ushow'), MshowEl = $('Mshow'), LshowEl = $('Lshow');
+  const sigmaEstEl = $('sigmaEst'), muEstEl = $('muEst'), pUEl = $('pU'), pMEl = $('pM'), pLEl = $('pL');
+  const pUfirstEl = $('pUfirst'), barUEl = $('barU'), barMEl = $('barM'), barLEl = $('barL');
+  const ThumanEl = $('Thuman'), intShowEl = $('intShow');
+
+  const state = { ohlc: [], closes: [], S0: null, timer: null };
+
+  // ---------- Utils ----------
+  function debounce(fn, ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; }
+  function clamp(x,a,b){ return Math.max(a, Math.min(b, x)); }
+  function barsPerYear(){ return apiIntervalEl.value==='1w' ? 52 : 365; }
+  function Tyears(){ const N = +NEl.value||0; return N / barsPerYear(); }
+  function fmtPct(x){ return isFinite(x) ? (x*100).toFixed(2)+'%' : '—'; }
+  function fmtNum(x){ return isFinite(x) ? Number(x).toLocaleString('en-US',{maximumFractionDigits:2}) : '—'; }
+  function setStatus(m){ statusEl.textContent = m; }
+
+  // ---------- Φ / erf ----------
+  function Phi(x){ return 0.5*(1+erf(x/Math.sqrt(2))); }
+  function erf(x){
+    const s = Math.sign(x); x = Math.abs(x);
+    const a1=0.254829592, a2=-0.284496736, a3=1.421413741, a4=-1.453152027, a5=1.061405429, p=0.3275911;
+    const t=1/(1+p*x);
+    const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);
+    return s*y;
+  }
+
+  // ---------- Estimation ----------
+  function estimateDriftFromCloses(closes){
+    if(closes.length<10) return 0.0;
+    const logs=[]; for(let i=1;i<closes.length;i++){ const r=Math.log(closes[i]/closes[i-1]); if(isFinite(r)) logs.push(r); }
+    if(logs.length<5) return 0.0;
+    const meanPerBar = logs.reduce((a,b)=>a+b,0)/logs.length;
+    return clamp(meanPerBar*barsPerYear(), -0.3, 0.3);
+  }
+  function estimateVolC2C(closes){
+    if(closes.length<10) return 0.75;
+    const logs=[]; for(let i=1;i<closes.length;i++){ const r=Math.log(closes[i]/closes[i-1]); if(isFinite(r)) logs.push(r); }
+    if(logs.length<5) return 0.75;
+    const m = logs.reduce((a,b)=>a+b,0)/logs.length;
+    const v = logs.reduce((a,b)=>a+(b-m)*(b-m),0)/(logs.length-1);
+    const sd = Math.sqrt(Math.max(v,1e-12));
+    return clamp(sd*Math.sqrt(barsPerYear()), 0.2, 1.5);
+  }
+  function estimateVolGK(ohlc){
+    const n=ohlc.length; if(n<20) return 0.75;
+    let s=0, cnt=0;
+    for(let i=0;i<n;i++){
+      const {o,h,l,c}=ohlc[i]; if(o>0&&h>0&&l>0&&c>0){
+        const u=Math.log(h/l), v=Math.log(c/o);
+        s += 0.5*u*u - (2*Math.log(2)-1)*v*v; cnt++;
+      }
+    }
+    if(cnt<10) return 0.75;
+    const sd = Math.sqrt(Math.max(s/cnt,1e-12));
+    return clamp(sd*Math.sqrt(barsPerYear()), 0.2, 1.5);
+  }
+  function SMA(arr, n){
+    n = clamp(Math.floor(n), 1, arr.length);
+    let s=0; for(let i=arr.length-n;i<arr.length;i++) s+=arr[i];
+    return s/n;
+  }
+  function snapMuToOptions(val){
+    const opts=[-0.2,0,0.2]; return opts.reduce((best,x)=> Math.abs(val-x)<Math.abs(val-best)?x:best, opts[0]);
+  }
+
+  // ---------- Barriers on log-GBM ----------
+  function pHitUpperWithinT(a, mu, sigma, T){
+    if(!(a>0)) return 1; if(sigma<=0||T<=0) return 0;
+    const d=sigma*Math.sqrt(T);
+    const z1=(a-mu*T)/d, z2=(-a-mu*T)/d;
+    const expo=clamp((2*mu*a)/(sigma*sigma), -60, 60);
+    const p = 1 - Phi(z1) + Math.exp(expo)*Phi(z2);
+    return clamp(p,0,1);
+  }
+  function pHitLowerWithinT(b, mu, sigma, T){
+    if(!(b>0)) return 1;
+    return pHitUpperWithinT(b, -mu, sigma, T);
+  }
+  function pUpperBeforeLowerInfinite(a,b,mu,sigma){
+    if(!(a>0) || !(b>0)) return (a>0)?1:0;
+    const s2=sigma*sigma;
+    if(Math.abs(mu)<1e-9) return clamp(b/(a+b),0,1);
+    const A = Math.exp(clamp(2*mu*a/s2, -60, 60));
+    const B = Math.exp(clamp(-2*mu*b/s2, -60, 60)); // e^{-2μb/σ²}
+    const num = 1 - B, den = A - B;
+    if(Math.abs(den)<1e-15) return num>0?1:0;
+    return clamp(num/den,0,1);
+  }
+
+  // ---------- Levels ----------
+  function levelsFromHL(Nbars){
+    const n=state.ohlc.length; if(n<2) return {U:NaN,L:NaN,used:null};
+    const k=clamp(Math.floor(Nbars),2,n);
+    let hi=-Infinity, lo=Infinity;
+    for(let i=n-k;i<n;i++){ hi=Math.max(hi,state.ohlc[i].h); lo=Math.min(lo,state.ohlc[i].l); }
+    return {U:hi,L:lo,used:k};
+  }
+  function resolveLevels(){
+    let U=+upperEl.value, L=+lowerEl.value, used=null;
+    if(levelsModeEl.value==='hlN'){
+      const got=levelsFromHL(+hlNEl.value||20);
+      U=got.U; L=got.L; used=got.used;
+      if(used && used!==Math.floor(+hlNEl.value)) setStatus(`Auto HL dùng ${used} bars (đã clamp theo dữ liệu).`);
+    }
+    return {U,L,used};
+  }
+  function resolveMiddle(U,L){
+    const mode=middleModeEl.value;
+    if(mode==='midpoint'){
+      if(isFinite(U)&&isFinite(L)) return (U+L)/2;
+      return NaN;
+    }
+    if(mode==='manual'){
+      return parseFloat(middleEl.value);
+    }
+    // SMA
+    const n = +smaNEl.value||20;
+    if(state.closes.length>=n) return SMA(state.closes, n);
+    return NaN;
+  }
+
+  // ---------- Fetch ----------
+  async function fetchOHLC(symbol, interval, limit=800){
+    const url=`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+    const t0=performance.now();
+    const res=await fetch(url);
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
+    const arr=await res.json();
+    const ohlc=arr.map(a=>({time:a[0], o:+a[1], h:+a[2], l:+a[3], c:+a[4]}));
+    const closes=ohlc.map(d=>d.c);
+    const dt=(performance.now()-t0).toFixed(0);
+    return {ohlc, closes, dt};
+  }
+
+  // ---------- UI/Compute ----------
+  function updateNLabel(){
+    NlabelEl.textContent = apiIntervalEl.value==='1w' ? 'N (tuần)' : 'N (ngày)';
+    intShowEl.textContent = apiIntervalEl.value;
+    ThumanEl.textContent = `${NEl.value} ${apiIntervalEl.value==='1w' ? 'tuần' : 'ngày'}`;
+  }
+  function toggleLevelBoxes(){
+    const auto = levelsModeEl.value==='hlN';
+    autoLevelsBox.classList.toggle('hidden', !auto);
+    manualLevelsBox.classList.toggle('hidden', auto);
+  }
+  function toggleMiddleBoxes(){
+    const mode=middleModeEl.value;
+    midManualBox.classList.toggle('hidden', mode!=='manual');
+    midSMABox.classList.toggle('hidden', mode!=='sma');
+  }
+
+  function compute(){
+    const S0=state.S0;
+    if(!(S0>0)) return;
+    updateNLabel();
+
+    // μ, σ
+    let mu=parseFloat(muEl.value), sigma=parseFloat(sigmaEl.value);
+    let muEst=NaN, sigmaEst=NaN;
+    if(autoMuEl.checked){
+      muEst=estimateDriftFromCloses(state.closes.slice(-12));
+      muEl.value=String(snapMuToOptions(muEst));
+      mu=parseFloat(muEl.value);
+    }
+    if(autoSigmaEl.checked){
+      sigmaEst = (volEstimatorEl.value==='gk') ? estimateVolGK(state.ohlc.slice(-300))
+                                               : estimateVolC2C(state.closes.slice(-300));
+      sigmaEl.value=String(sigmaEst.toFixed(3));
+      sigma=sigmaEst;
+    }
+    // Levels
+    const {U,L}=resolveLevels();
+    const M=resolveMiddle(U,L);
+
+    // Header
+    S0El.textContent=fmtNum(S0);
+    UshowEl.textContent=isFinite(U)?fmtNum(U):'—';
+    MshowEl.textContent=isFinite(M)?fmtNum(M):'—';
+    LshowEl.textContent=isFinite(L)?fmtNum(L):'—';
+    sigmaEstEl.textContent=isFinite(sigmaEst)?fmtPct(sigmaEst):'—';
+    muEstEl.textContent=isFinite(muEst)?(muEst>=0?'+':'')+muEst.toFixed(3):'—';
+
+    // Probs
+    if(!(isFinite(U)&&isFinite(L)&&U>0&&L>0)){ renderProbs(null); return; }
+    const T=Tyears();
+    const a = Math.log(U/S0);
+    const b = Math.log(S0/L);
+
+    const pUpperT = pHitUpperWithinT(a, mu, sigma, T);
+    const pLowerT = pHitLowerWithinT(b, mu, sigma, T);
+    const pUpFirst = pUpperBeforeLowerInfinite(a, b, mu, sigma);
+
+    let pMiddleT = NaN;
+    if(isFinite(M) && M>0){
+      if(Math.abs(M-S0) < 1e-12) pMiddleT = 1;
+      else if(M>S0) pMiddleT = pHitUpperWithinT(Math.log(M/S0), mu, sigma, T);
+      else pMiddleT = pHitLowerWithinT(Math.log(S0/M), mu, sigma, T);
+    }
+
+    renderProbs({pUpperT, pMiddleT, pLowerT, pUpFirst});
+  }
+
+  function renderProbs(p){
+    if(!p){
+      pUEl.textContent='—'; pMEl.textContent='—'; pLEl.textContent='—'; pUfirstEl.textContent='—';
+      barUEl.style.width='0%'; barMEl.style.width='0%'; barLEl.style.width='0%';
+      return;
+    }
+    pUEl.textContent=fmtPct(p.pUpperT);
+    pMEl.textContent=isFinite(p.pMiddleT)?fmtPct(p.pMiddleT):'—';
+    pLEl.textContent=fmtPct(p.pLowerT);
+    pUfirstEl.textContent=fmtPct(p.pUpFirst);
+
+    barUEl.style.width=clamp(p.pUpperT*100,0,100)+'%';
+    barMEl.style.width=isFinite(p.pMiddleT)?clamp(p.pMiddleT*100,0,100)+'%':'0%';
+    barLEl.style.width=clamp(p.pLowerT*100,0,100)+'%';
+  }
+
+  const computeDebounced = debounce(compute, 120);
+
+  // ---------- Wiring ----------
+  function onLevelsModeChange(){ toggleLevelBoxes(); computeDebounced(); }
+  function onMiddleModeChange(){ toggleMiddleBoxes(); computeDebounced(); }
+
+  apiIntervalEl.addEventListener('change', ()=>{ updateNLabel(); computeDebounced(); pullLive(); });
+  [NEl, upperEl, lowerEl, hlNEl, sigmaEl, volEstimatorEl, muEl, middleEl, smaNEl]
+    .forEach(x=>{ x.addEventListener('input', computeDebounced); x.addEventListener('change', computeDebounced); });
+  [autoSigmaEl, autoMuEl].forEach(x=> x.addEventListener('change', computeDebounced));
+  levelsModeEl.addEventListener('change', onLevelsModeChange);
+  middleModeEl.addEventListener('change', onMiddleModeChange);
+  symbolEl.addEventListener('change', ()=>{ pullLive(); });
+  refreshBtn.addEventListener('click', ()=> pullLive(true));
+  liveEl.addEventListener('change', ()=> setupTimer());
+
+  function setupTimer(){
+    if(state.timer){ clearInterval(state.timer); state.timer=null; }
+    if(liveEl.checked){
+      const base=60000, jitter=Math.floor(Math.random()*10000)-5000;
+      state.timer=setInterval(pullLive, base+jitter);
+    }
+  }
+
+  async function pullLive(force=false){
+    try{
+      setStatus('Đang tải dữ liệu...');
+      const {ohlc, closes, dt}=await fetchOHLC(symbolEl.value.trim().toUpperCase(), apiIntervalEl.value, 900);
+      state.ohlc=ohlc; state.closes=closes; state.S0=closes.at(-1);
+      setStatus(`Đã tải ${ohlc.length} bars (${apiIntervalEl.value}), ${dt}ms.`);
+      compute();
+    }catch(err){
+      setStatus('Lỗi tải dữ liệu: '+err.message);
+      console.error(err);
+      if(force) alert('Không tải được dữ liệu. Thử lại sau.');
+    }
+  }
+
+  // ---------- Init ----------
+  updateNLabel();
+  onLevelsModeChange();
+  onMiddleModeChange();
+  pullLive(true);
+  setupTimer();
+
+})();
+</script>
+</body>
+</html>
